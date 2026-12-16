@@ -39,7 +39,7 @@ def create_nfs_export(client, fs_name, nfs_name, nfs_export_name, path, index):
     """Create an NFS export."""
     cmd = (
         f"ceph nfs export create cephfs {nfs_name} {nfs_export_name} "
-        f"cephfs{index} --path={path} --squash=no_root_squash"
+        f"cephfs{index} --path={path} "
     )
     client.exec_command(cmd=cmd, sudo=True)
     Ceph(client).nfs.export.create(
@@ -47,7 +47,7 @@ def create_nfs_export(client, fs_name, nfs_name, nfs_export_name, path, index):
         nfs_name=nfs_name,
         nfs_export=nfs_export_name,
         fs=fs_name,
-        squash="no_root_squash",
+        squash=None,
     )
     log.info(f"NFS export '{nfs_export_name}' created successfully.")
 

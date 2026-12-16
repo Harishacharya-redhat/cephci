@@ -380,7 +380,7 @@ def create_nfs_export_for_path(client, fs_name, cluster_name, export_bind, subvo
     """
     cmd = (
         f"ceph nfs export create {fs_name} {cluster_name} {export_bind} "
-        f"{fs_name} --path={subvol_path} --squash=no_root_squash"
+        f"{fs_name} --path={subvol_path} "
     )
     client.exec_command(sudo=True, cmd=cmd)
     log.info(
@@ -673,7 +673,7 @@ def setup_nfs_cluster(
     rdma_port=None,
     enable_virtual_server=False,
     skip_mount=False,
-    squash="no_root_squash",
+    squash=None,
 ):
     """Set up an NFS-Ganesha cluster with exports and client mounts.
 
@@ -712,10 +712,11 @@ def setup_nfs_cluster(
         enable_virtual_server (bool): Pass ``--enable-virtual-server`` on
             ``ceph nfs cluster create``.
         squash (str): Value for ``--squash`` on ``ceph nfs export
-            create``.  Defaults to ``no_root_squash`` so root keeps ownership
-            of the mount root regardless of the mgr default (which
-            changed to ``root_squash`` in newer composes; see
-            ceph tracker 75874 / ceph PR 68221).
+            create``.  Unused in this experiment branch: the default
+            squash behavior of the mgr is under observation. When
+            None (default) the flag is omitted entirely, so the mgr
+            default applies (root_squash on composes >= 21.1.1-22;
+            see ceph tracker 75874 / ceph PR 68221).
         skip_mount (bool): Create exports only; skip client mounts.
     """
     # Get ceph cluter object and setup start time
@@ -1019,7 +1020,7 @@ def setup_custom_nfs_cluster_multi_export_client(
     active_standby=None,
     enable_virtual_server=False,
     skip_mount=False,
-    squash="no_root_squash",
+    squash=None,
     **kwargs,
 ):
     # Get ceph cluter object and setup start time
