@@ -1885,10 +1885,25 @@ def delete_nfs_clusters_in_parallel(installer_node, timeout=300, clusters=None):
     log.info("All NFS clusters deletion initiated.")
     # Check if any NFS Ganesha service is still running
     for w in WaitUntil(timeout=timeout, interval=5):
-        result = json.loads(
-            CephAdm(installer_node).ceph.orch.ls(format="json", service_type="nfs")
-        )
-        if all(x["status"]["running"] == 0 for x in result) or not result:
+        raw_ls = CephAdm(installer_node).ceph.orch.ls(format="json", service_type="nfs")
+        try:
+            result = json.loads(raw_ls)
+        except (ValueError, TypeError) as exc:
+            # t166: while teardown is in flight, orch ls prints
+            # 'No services reported' (or an empty body) instead of JSON —
+            # treat as "not yet gone" and keep polling until the deadline
+            # rather than failing the cleanup on a transient status line.
+            log.error(
+                "orch ls output not JSON yet (deletion in flight): %r (%s)",
+                raw_ls,
+                exc,
+            )
+            result = None
+        if (
+            result is None
+            or all(x["status"]["running"] == 0 for x in result)
+            or not result
+        ):
             log.info("sleep(10)  # Allow some time for the service to stabilize")
             sleep(10)
             log.info(
