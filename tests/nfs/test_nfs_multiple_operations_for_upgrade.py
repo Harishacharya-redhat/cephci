@@ -1,3 +1,4 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from cli.exceptions import ConfigError, OperationFailedError
@@ -31,16 +32,36 @@ def lookup_in_directory(client, mount, sudo=True):
         return False
 
 
-def create_file(client, nfs_mount, file_name, sudo=True):
-    """Create a file in the NFS mount point"""
-    try:
-        if file_name not in client.get_dir_list(nfs_mount, sudo=True):
-            cmd = f"touch {nfs_mount}/{file_name}"
-            client.exec_command(cmd=cmd, sudo=sudo)
-            log.info("File - {0} created successfully".format(file_name))
-    except Exception as e:
-        log.error(f"Failed to create file {file_name}: {e}")
-        raise OperationFailedError(f"Failed to create file {file_name}: {e}")
+def create_file(client, nfs_mount, file_name, sudo=True, retries: int = 3):
+    """Create a file in the NFS mount point.
+
+    Bounded retry: right after an export re-create or an orch-reconfig
+    daemon swap, ganesha can answer the first creates with NFS 'Failure'
+    (EIO) while the FSAL reconnects — exec 3923 lost 15/105 pre-upgrade
+    creates this way 7s after export creation. Retry a few times with a
+    short backoff so transient warm-up EIOs don't fail the row; a
+    persistent failure still raises with the original signature.
+    """
+    last_exc = None
+    for attempt in range(1, retries + 1):
+        try:
+            if file_name not in client.get_dir_list(nfs_mount, sudo=True):
+                cmd = f"touch {nfs_mount}/{file_name}"
+                client.exec_command(cmd=cmd, sudo=sudo)
+                log.info("File - {0} created successfully".format(file_name))
+            return
+        except Exception as e:
+            last_exc = e
+            log.error(f"Failed to create file {file_name}: {e}")
+            if attempt < retries:
+                log.warning(
+                    "create %s attempt %s/%s failed; retrying after backoff",
+                    file_name,
+                    attempt,
+                    retries,
+                )
+                time.sleep(10 * attempt)
+    raise OperationFailedError(f"Failed to create file {file_name}: {last_exc}")
 
 
 def delete_file(client, nfs_mount, file_name, sudo=True):
